@@ -69,7 +69,7 @@ def main():
    with st.expander('Missing sections / required heading order'):st.write(', '.join(missing));st.code('\n'.join(engine.NAMES))
  except Exception as error:st.error(str(error));missing=engine.NAMES
  artwork_version=tuple((p.name,p.stat().st_mtime_ns,p.stat().st_size)for p in sorted(list((engine.ASSET/'lords').glob('*.png'))+list(engine.ASSET.glob('*.jpg'))))
- signature=hashlib.sha256(repr((artwork_version,article,options,hashlib.sha256(cover_data).hexdigest()if cover_data else '')).encode()).hexdigest()
+ signature=hashlib.sha256(repr(('original-cover-v2-300kb',artwork_version,article,options,hashlib.sha256(cover_data).hexdigest()if cover_data else '')).encode()).hexdigest()
  if signature!=ss.get('master_signature'):
   ss['results']={};ss.pop('download_data',None);ss['master_signature']=signature
  force=ss.pop('force_refresh',False)

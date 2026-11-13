@@ -40,7 +40,7 @@ are shared; they are not independent overrides for that output.
 
 ## Output rules
 
-- Single: maximum 200,000 bytes. Groups of 3: maximum 400,000 bytes.
+- Single: maximum 300,000 bytes. Groups of 3: maximum 400,000 bytes.
 - All 27: maximum 1,500,000 bytes. Image compression adapts to the limit while
   text remains vector. If a limit cannot be met, the app reports the failure.
 - Each selected star begins on a fresh content page with its fixed lord image
@@ -100,3 +100,9 @@ front covers and back covers remain unwatermarked. Lord-image transparency is
 preserved on white. The supplied replacement back cover is encoded once for
 the size budget and excluded from subsequent PDF image recompression. Asset
 changes invalidate both preview and download caches.
+
+Original cover uploads are embedded without JPEG recompression or resizing in
+all 37 formats. Zoom and positioning use PDF clipping. Front artwork, back cover
+and phone banner are protected during size optimization. If a limit cannot be
+met, export reports an error instead of reducing cover quality. JPEG/PNG uploads
+retain their pixels; other formats and EXIF orientation are converted losslessly.

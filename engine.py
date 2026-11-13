@@ -56,7 +56,7 @@ class Output:
  limit:int
  @property
  def filename(self):return self.key+'_'+('_'.join(NAMES[i]for i in self.indices) if len(self.indices)<4 else 'all_27')+'.pdf'
-OUTPUTS=[Output(f'single_{i+1:02}',f'{i+1:02}. {name}',(i,),200_000)for i,name in enumerate(NAMES)]
+OUTPUTS=[Output(f'single_{i+1:02}',f'{i+1:02}. {name}',(i,),300_000)for i,name in enumerate(NAMES)]
 OUTPUTS += [Output(f'group_{i//3+1:02}',f'Group {i//3+1}: '+', '.join(NAMES[i:i+3]),tuple(range(i,i+3)),400_000)for i in range(0,27,3)]
 OUTPUTS += [Output('all_27','All 27 nakshatras',tuple(range(27)),1_500_000)]
 BY_KEY={o.key:o for o in OUTPUTS}
@@ -86,6 +86,29 @@ def picture(page,path,rect,quality=78):
   im.paste(rgba,mask=mask);im.thumbnail((900,1100));out=BytesIO();im.save(out,format='JPEG',quality=quality,optimize=True)
  page.insert_image(rect,stream=out.getvalue(),keep_proportion=True)
 
+def cover_image(page,data,crop=None):
+ """Embed original pixels; crop/zoom using a PDF clip instead of resampling."""
+ crop=crop or {}
+ if len(data)>25*1024*1024:raise ValueError('Cover image must be smaller than 25 MiB.')
+ with Image.open(BytesIO(data))as source:
+  if source.width*source.height>40_000_000:raise ValueError('Cover image exceeds 40 megapixels.')
+  # Respect camera orientation losslessly in pixel quality when conversion is needed.
+  from PIL import ImageOps
+  oriented=ImageOps.exif_transpose(source)
+  width,height=oriented.size
+  if source.format not in ('JPEG','PNG') or source.getexif().get(274,1)!=1:
+   out=BytesIO();oriented.save(out,format='PNG');data=out.getvalue()
+ target=fitz.Rect(31,31,581,761)
+ zoom=crop.get('zoom',1.)
+ cw=min(width,height*target.width/target.height)/zoom
+ ch=cw*target.height/target.width
+ x=(width-cw)*(crop.get('pan_x',0.)+1)/2
+ y=(height-ch)*(crop.get('pan_y',0.)+1)/2
+ with fitz.open()as image_doc:
+  image_page=image_doc.new_page(width=width,height=height)
+  image_page.insert_image(image_page.rect,stream=data)
+  page.show_pdf_page(target,image_doc,0,clip=fitz.Rect(x,y,x+cw,y+ch),keep_proportion=False)
+
 def uri(page,rect,key,options):support.link(page,fitz.Rect(rect),options.get('links',DEFAULT_LINKS).get(key,''),options)
 
 def compact(doc,limit):
@@ -94,7 +117,7 @@ def compact(doc,limit):
  if len(original)<=limit:return original
  for side,quality in [(850,74),(700,62),(580,50),(460,38),(360,25)]:
   with fitz.open(stream=original,filetype='pdf')as candidate:
-   protected={im['xref'] for page in candidate for im in page.get_image_info(xrefs=True) if (abs(im['bbox'][1]-640)<2 and abs(im['bbox'][3]-745)<8) or (page.number==len(candidate)-1 and all(abs(a-b)<1 for a,b in zip(im['bbox'],(30,31,582,765))))}
+   protected={im['xref'] for page in candidate for im in page.get_image_info(xrefs=True) if page.number==0 or (abs(im['bbox'][1]-640)<2 and abs(im['bbox'][3]-745)<8) or (page.number==len(candidate)-1 and all(abs(a-b)<1 for a,b in zip(im['bbox'],(30,31,582,765))))}
    for xref in {im[0]for page in candidate for im in page.get_images()}-protected:
     data=candidate.extract_image(xref)
     with Image.open(BytesIO(data['image']))as image:
@@ -102,7 +125,7 @@ def compact(doc,limit):
     candidate[0].replace_image(xref,stream=out.getvalue())
    data=candidate.tobytes(garbage=4,deflate=True,use_objstms=1)
    if len(data)<=limit:return data
- raise ValueError(f'PDF exceeds its {limit//1000} KB limit. Reduce photo detail or article length.')
+ raise ValueError(f'PDF exceeds its {limit//1000} KB limit. The original-quality cover and fixed artwork were preserved. Use a smaller cover file or shorten the article; the cover will not be blurred to fit.')
 
 def generate(raw,key='all_27',options=None,cover_photo=None):
  options=options or {};output=BY_KEY[key];found,prefix=sections(raw)
@@ -116,8 +139,8 @@ def generate(raw,key='all_27',options=None,cover_photo=None):
   page=frame(doc,labels,'Front cover')
   if cover_photo:
    crop=options.get('cover_crop',{})
-   page.insert_image(fitz.Rect(31,31,581,761),stream=support.prepare(cover_photo,550,730,crop.get('zoom',1),crop.get('pan_x',0),crop.get('pan_y',0),fit='cover'))
-  else:picture(page,ASSET/'cover.jpg',fitz.Rect(31,31,581,761))
+   cover_image(page,cover_photo,crop)
+  else:cover_image(page,(ASSET/'cover.jpg').read_bytes())
   uri(page,(31,31,581,761),'banner',options)
   for star in output.indices:
    page=frame(doc,labels,NAMES[star],watermark);y=72
