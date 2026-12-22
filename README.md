@@ -101,8 +101,11 @@ preserved on white. The supplied replacement back cover is encoded once for
 the size budget and excluded from subsequent PDF image recompression. Asset
 changes invalidate both preview and download caches.
 
-Original cover uploads are embedded without JPEG recompression or resizing in
-all 37 formats. Zoom and positioning use PDF clipping. Front artwork, back cover
-and phone banner are protected during size optimization. If a limit cannot be
-met, export reports an error instead of reducing cover quality. JPEG/PNG uploads
-retain their pixels; other formats and EXIF orientation are converted losslessly.
+Single PDFs use a more compressed copy of the built-in front cover at its
+original dimensions to fit the 300 KB limit. The source file stays unchanged.
+If a PDF still exceeds its limit, the generator retries with smaller JPEG
+copies of the front cover. The app tries uploads at original quality first.
+Clear “Compress uploaded cover if needed” in the sidebar to disable retries
+for uploads. Compression may reduce detail and leaves the source file intact.
+Zoom and positioning use PDF clipping. The back cover and phone
+banner stay fixed. Export reports the affected output if it still cannot fit.

@@ -111,6 +111,9 @@ def cover_image(page,data,crop=None):
 
 def uri(page,rect,key,options):support.link(page,fitz.Rect(rect),options.get('links',DEFAULT_LINKS).get(key,''),options)
 
+class SizeLimitError(ValueError):
+ pass
+
 def compact(doc,limit):
  support.repair_unicode_maps(doc);doc.subset_fonts()
  original=doc.tobytes(garbage=4,deflate=True,use_objstms=1)
@@ -125,9 +128,31 @@ def compact(doc,limit):
     candidate[0].replace_image(xref,stream=out.getvalue())
    data=candidate.tobytes(garbage=4,deflate=True,use_objstms=1)
    if len(data)<=limit:return data
- raise ValueError(f'PDF exceeds its {limit//1000} KB limit. The original-quality cover and fixed artwork were preserved. Use a smaller cover file or shorten the article; the cover will not be blurred to fit.')
+ raise SizeLimitError(f'PDF exceeds its {limit//1000} KB limit.')
 
 def generate(raw,key='all_27',options=None,cover_photo=None):
+ options=options or {}
+ try:
+  return _generate(raw,key,options,cover_photo)
+ except SizeLimitError as error:
+  if cover_photo and not options.get('compress_upload'):
+   raise SizeLimitError(f'{BY_KEY[key].label}: {error} Enable uploaded cover compression or choose a smaller image.') from error
+ from PIL import ImageOps
+ with Image.open(BytesIO(cover_photo or (ASSET/'cover.jpg').read_bytes())) as source:
+  rgba=ImageOps.exif_transpose(source).convert('RGBA')
+  artwork=Image.new('RGB',rgba.size,'white')
+  artwork.paste(rgba,mask=rgba.getchannel('A'))
+  for side,quality in [(1000,75),(800,60),(680,52),(540,45)]:
+   artwork.thumbnail((side,side),Image.Resampling.LANCZOS)
+   buffer=BytesIO()
+   artwork.save(buffer,format='JPEG',quality=quality,optimize=True)
+   try:
+    return _generate(raw,key,options if cover_photo else dict(options,cover_crop={}),buffer.getvalue())
+   except SizeLimitError:
+    continue
+ raise SizeLimitError(f'{BY_KEY[key].label} exceeds {BY_KEY[key].limit//1000} KB even after compression. Try a simpler cover or shorter article.')
+
+def _generate(raw,key,options,cover_photo):
  options=options or {};output=BY_KEY[key];found,prefix=sections(raw)
  watermark=bool(options.get('watermark',False) and len(output.indices)>1)
  missing=[NAMES[i]for i in output.indices if i not in found or len(found[i])<2]
@@ -140,7 +165,15 @@ def generate(raw,key='all_27',options=None,cover_photo=None):
   if cover_photo:
    crop=options.get('cover_crop',{})
    cover_image(page,cover_photo,crop)
-  else:cover_image(page,(ASSET/'cover.jpg').read_bytes())
+  else:
+   cover=(ASSET/'cover.jpg').read_bytes()
+   if len(output.indices)==1:
+    # Reserve room for the fixed back, contact banner and embedded Tamil font.
+    with Image.open(BytesIO(cover)) as artwork:
+     buffer=BytesIO()
+     artwork.convert('RGB').save(buffer,format='JPEG',quality=60,optimize=True)
+     if buffer.tell()<len(cover):cover=buffer.getvalue()
+   cover_image(page,cover)
   uri(page,(31,31,581,761),'banner',options)
   for star in output.indices:
    page=frame(doc,labels,NAMES[star],watermark);y=72

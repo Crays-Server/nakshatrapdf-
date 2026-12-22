@@ -29,6 +29,7 @@ def main():
  cover_data=cover.getvalue()if cover else None
  with st.sidebar:
   st.header('Preview and downloads')
+  compress_upload=st.checkbox('Compress uploaded cover if needed',value=True,key='fit_uploaded_cover',help='Tries original quality first. Smaller JPEG copies may lose detail. Your uploaded file stays unchanged.') if cover_data else False
   buttons=st.columns(2)
   if buttons[0].button('Select all'):ss['selected_outputs']=[o.key for o in engine.OUTPUTS]
   if buttons[1].button('Clear all'):ss['selected_outputs']=[]
@@ -61,6 +62,7 @@ def main():
    links={key:st.text_input(label,value=value,key='link_'+key)for key,label,value in [('banner','Banner link',engine.DEFAULT_LINKS['banner']),('app','Android app',engine.DEFAULT_LINKS['app']),('contact','Phone banner / contact',engine.DEFAULT_LINKS['contact']),('mail','Email',engine.DEFAULT_LINKS['mail'])]}
   st.caption('Lord images, phone banner and back cover are fixed. No replacement uploads are shown for them.')
  options={'default_align':default_align,'font_size':font_size,'line_height':line_height,'watermark':watermark,'cover_crop':crop,'links':links,'links_enabled':enabled}
+ options['compress_upload']=compress_upload
  article=ss['article'];revision=ss['revision']
  try:
   found,_=engine.sections(article);missing=[engine.NAMES[i]for i in range(27)if i not in found or len(found[i])<2]
@@ -72,7 +74,7 @@ def main():
  signature=hashlib.sha256(repr(('original-cover-v2-300kb',artwork_version,article,options,hashlib.sha256(cover_data).hexdigest()if cover_data else '')).encode()).hexdigest()
  if signature!=ss.get('master_signature'):
   ss['results']={};ss.pop('download_data',None);ss['master_signature']=signature
- force=ss.pop('force_refresh',False)
+ force=ss.pop('force_refresh',False) or bool(cover_data and compress_upload and ss.get('error'))
  fingerprint=signature+preview_key
  if (auto or force)and fingerprint!=ss.get('preview_fingerprint'):
   try:
